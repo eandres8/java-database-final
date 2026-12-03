@@ -11,11 +11,11 @@ import com.project.code.Model.Customer;
 @Repository
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
-    public Optional<Customer> findById(@NonNull Long id);
+    Optional<Customer> findById(Long id);
     
-    public Customer findByEmail(String email);
+    Customer findByEmail(String email);
 
-    public Customer findByPhone(String phone);    
+    Customer findByPhone(String phone);
 }
 
 
