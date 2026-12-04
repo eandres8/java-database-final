@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 @Service
 public class OrderService {
@@ -29,7 +28,7 @@ public class OrderService {
     private OrderItemRepository orderItemRepository;
 
     public void saveOrder(PlaceOrderRequestDTO placeOrderRequest) {
-        Store store = storeRepository.findById(placeOrderRequest.getStoreId());
+        Store store = storeRepository.findById(placeOrderRequest.getStoreId()).orElse(null);
 
         if (store == null) {
             throw new RuntimeException("Store doesnt exists");

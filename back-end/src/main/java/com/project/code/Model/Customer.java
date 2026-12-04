@@ -62,9 +62,8 @@ public class Customer {
         return phone;
     }
 
-    // TODO: create Order entity
     @OneToMany(mappedBy = "customer", fetch = FetchType.EAGER)
     @JsonManagedReference
-    private List<Object> orders;
+    private List<OrderDetails> orders;
 }
 

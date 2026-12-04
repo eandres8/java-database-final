@@ -2,7 +2,7 @@ package com.project.code.Model;
 
 import java.util.List;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -27,8 +27,11 @@ public class Store {
     private String address;
 
     @OneToMany(mappedBy = "store") // to reflect the one-to-many relationship with Inventory
-    @JsonManagedReference("inventory-store") // to manage bidirectional relationships and avoid circular references.
+    @JsonIgnore // to avoid circular references.
     private List<Inventory> inventoryList;
+
+    public Store() {
+    }
 
     public Store(String name, String address) {
         this.name = name;

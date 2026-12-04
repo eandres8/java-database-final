@@ -1,6 +1,6 @@
 package com.project.code.Model;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -17,16 +17,19 @@ public class Inventory {
    private Long id;
 
    @ManyToOne(targetEntity = Product.class)
-   @JsonBackReference("inventory-product")
+   @JsonIgnoreProperties("inventory")
    @JoinColumn(name = "product_id")
    private Product product;
    
    @ManyToOne(targetEntity = Store.class)
-   @JsonBackReference("inventory-store")
+   @JsonIgnoreProperties("inventoryList")
    @JoinColumn(name = "store_id")
    private Store store;
 
    private Integer stockLevel;
+
+   public Inventory() {
+   }
 
    public Inventory(Product product, Store store, Integer stockLevel) {
       this.product = product;

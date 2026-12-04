@@ -1,58 +1,157 @@
 package com.project.code.Controller;
 
+import com.project.code.Model.CombinedRequest;
+import com.project.code.Model.Inventory;
+import com.project.code.Model.Product;
+import com.project.code.Repo.InventoryRepository;
+import com.project.code.Repo.ProductRepository;
+import com.project.code.Service.ServiceClass;
+import jakarta.transaction.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/inventory")
 public class InventoryController {
-// 1. Set Up the Controller Class:
-//    - Annotate the class with `@RestController` to indicate that this is a REST controller, which handles HTTP requests and responses.
-//    - Use `@RequestMapping("/inventory")` to set the base URL path for all methods in this controller. All endpoints related to inventory will be prefixed with `/inventory`.
+    @Autowired
+    private ProductRepository productRepository;
 
+    @Autowired
+    private InventoryRepository inventoryRepository;
 
-// 2. Autowired Dependencies:
-//    - Autowire necessary repositories and services:
-//      - `ProductRepository` will be used to interact with product data (i.e., finding, updating products).
-//      - `InventoryRepository` will handle CRUD operations related to the inventory.
-//      - `ServiceClass` will help with the validation logic (e.g., validating product IDs and inventory data).
+    @Autowired
+    private ServiceClass serviceClass;
 
+    @PutMapping
+    public Map<String, String> updateInventory(@RequestBody CombinedRequest request) {
+        Product product = request.getProduct();
+        Inventory inventory = request.getInventory();
 
-// 3. Define the `updateInventory` Method:
-//    - This method handles HTTP PUT requests to update inventory for a product.
-//    - It takes a `CombinedRequest` (containing `Product` and `Inventory`) in the request body.
-//    - The product ID is validated, and if valid, the inventory is updated in the database.
-//    - If the inventory exists, update it and return a success message. If not, return a message indicating no data available.
+        if (product == null || product.getId() == null || !serviceClass.validateProductId(product.getId())) {
+            return message("Invalid product ID");
+        }
 
+        if (inventory == null || inventory.getStore() == null) {
+            return message("No data available");
+        }
 
-// 4. Define the `saveInventory` Method:
-//    - This method handles HTTP POST requests to save a new inventory entry.
-//    - It accepts an `Inventory` object in the request body.
-//    - It first validates whether the inventory already exists. If it exists, it returns a message stating so. If it doesn’t exist, it saves the inventory and returns a success message.
+        inventory.setProduct(product);
+        Inventory existing = serviceClass.getInventoryId(inventory);
 
+        if (existing == null) {
+            return message("No data available");
+        }
 
-// 5. Define the `getAllProducts` Method:
-//    - This method handles HTTP GET requests to retrieve products for a specific store.
-//    - It uses the `storeId` as a path variable and fetches the list of products from the database for the given store.
-//    - The products are returned in a `Map` with the key `"products"`.
+        try {
+            existing.setProduct(productRepository.save(product));
+            existing.setStockLevel(inventory.getStockLevel());
+            inventoryRepository.save(existing);
+        } catch (DataIntegrityViolationException e) {
+            return message("Error updating inventory: invalid data");
+        }
 
+        return message("Inventory updated successfully");
+    }
 
-// 6. Define the `getProductName` Method:
-//    - This method handles HTTP GET requests to filter products by category and name.
-//    - If either the category or name is `"null"`, adjust the filtering logic accordingly.
-//    - Return the filtered products in the response with the key `"product"`.
+    @PostMapping
+    public Map<String, String> saveInventory(@RequestBody Inventory inventory) {
+        if (inventory.getProduct() == null || inventory.getStore() == null) {
+            return message("Product and store are required");
+        }
 
+        if (!serviceClass.validateInventory(inventory)) {
+            return message("Inventory already exists");
+        }
 
-// 7. Define the `searchProduct` Method:
-//    - This method handles HTTP GET requests to search for products by name within a specific store.
-//    - It uses `name` and `storeId` as parameters and searches for products that match the `name` in the specified store.
-//    - The search results are returned in the response with the key `"product"`.
+        try {
+            inventoryRepository.save(inventory);
+        } catch (DataIntegrityViolationException e) {
+            return message("Error saving inventory: invalid data");
+        }
 
+        return message("Inventory saved successfully");
+    }
 
-// 8. Define the `removeProduct` Method:
-//    - This method handles HTTP DELETE requests to delete a product by its ID.
-//    - It first validates if the product exists. If it does, it deletes the product from the `ProductRepository` and also removes the related inventory entry from the `InventoryRepository`.
-//    - Returns a success message with the key `"message"` indicating successful deletion.
+    @GetMapping("/{storeId}")
+    public Map<String, Object> getAllProducts(@PathVariable Long storeId) {
+        List<Product> products = productRepository.findProductsByStoreId(storeId);
 
+        return Map.of("products", withStoreInventory(products, storeId));
+    }
 
-// 9. Define the `validateQuantity` Method:
-//    - This method handles HTTP GET requests to validate if a specified quantity of a product is available in stock for a given store.
-//    - It checks the inventory for the product in the specified store and compares it to the requested quantity.
-//    - If sufficient stock is available, return `true`; otherwise, return `false`.
+    // The front end sends the literal string "null" for an empty filter
+    @GetMapping("/filter/{category}/{name}/{storeId}")
+    public Map<String, Object> getProductName(@PathVariable String category,
+                                              @PathVariable String name,
+                                              @PathVariable Long storeId) {
+        boolean noCategory = "null".equals(category);
+        boolean noName = "null".equals(name);
+        List<Product> products;
 
+        if (noCategory && noName) {
+            products = productRepository.findProductsByStoreId(storeId);
+        } else if (noCategory) {
+            products = productRepository.findByNameLike(storeId, name);
+        } else if (noName) {
+            products = productRepository.findByCategoryAndStoreId(storeId, category);
+        } else {
+            products = productRepository.findByNameAndCategory(storeId, name, category);
+        }
+
+        return Map.of("product", withStoreInventory(products, storeId));
+    }
+
+    @GetMapping("/search/{name}/{storeId}")
+    public Map<String, Object> searchProduct(@PathVariable String name, @PathVariable Long storeId) {
+        List<Product> products = productRepository.findByNameLike(storeId, name);
+
+        return Map.of("product", withStoreInventory(products, storeId));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional // keep the inventory if the product can't be deleted
+    public Map<String, String> removeProduct(@PathVariable Long id) {
+        if (!serviceClass.validateProductId(id)) {
+            return message("Product not found");
+        }
+
+        inventoryRepository.deleteByProductId(id);
+        productRepository.deleteById(id);
+
+        return message("Product deleted successfully");
+    }
+
+    @GetMapping("/validate/{quantity}/{storeId}/{productId}")
+    public boolean validateQuantity(@PathVariable Integer quantity,
+                                    @PathVariable Long storeId,
+                                    @PathVariable Long productId) {
+        Inventory inventory = inventoryRepository.findByProductIdAndStoreId(productId, storeId);
+
+        return inventory != null && inventory.getStockLevel() >= quantity;
+    }
+
+    // Each product is returned with only its inventory for the requested store
+    private List<Product> withStoreInventory(List<Product> products, Long storeId) {
+        for (Product product : products) {
+            Inventory inventory = inventoryRepository.findByProductIdAndStoreId(product.getId(), storeId);
+            product.setInventoryList(List.of(inventory));
+        }
+
+        return products;
+    }
+
+    private Map<String, String> message(String text) {
+        return Map.of("message", text);
+    }
 }
